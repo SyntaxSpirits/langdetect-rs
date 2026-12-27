@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Type information: `py.typed` and stubs for the whole public API, so mypy and pyright check
+  code that uses `langdetect_rs` (with `reportMissingTypeStubs`, a `# pyright: ignore` on the
+  import is no longer needed). CI checks that the stubs match the runtime (`mypy.stubtest`) and
+  that the public API is fully typed (`pyright --verifytypes`).
+- Wheels are built with serde 1.0.230; 1.0.229, in the lock file of 0.1.2, was yanked.
+
 ## 0.1.2 - 2026-12-27
 
 - The built-in profiles follow `langdetect`'s load order and langsize also when its profile
