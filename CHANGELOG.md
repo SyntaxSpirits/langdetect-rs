@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 - 2026-12-27
 
 - The built-in profiles follow `langdetect`'s load order and langsize also when its profile
   directory contains hidden entries (such as `.DS_Store`) or subdirectories, which
