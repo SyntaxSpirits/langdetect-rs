@@ -159,6 +159,16 @@ impl DetectorFactory {
     /// (langdetect uses `os.listdir` order) at indices 0, 1, ... with `langsize` equal to the
     /// number of files. On failure, returns how many profiles were added and the error.
     pub fn load_builtin<S: AsRef<str>>(&mut self, files: &[S]) -> Result<(), (usize, Error)> {
+        self.load_builtin_with_langsize(files, files.len())
+    }
+
+    /// `load_builtin` with the `langsize` langdetect uses: the number of entries in its profile
+    /// directory, hidden ones and subdirectories included, which it skips when loading.
+    pub fn load_builtin_with_langsize<S: AsRef<str>>(
+        &mut self,
+        files: &[S],
+        langsize: usize,
+    ) -> Result<(), (usize, Error)> {
         let all: Vec<BuiltinProfile> = BuiltinProfiles::new().collect();
         for (index, file) in files.iter().enumerate() {
             let file = file.as_ref();
@@ -166,7 +176,7 @@ impl DetectorFactory {
                 let message = format!("Not found profile: {file}");
                 (index, Error::new(ErrorCode::NeedLoadProfileError, message))
             })?;
-            self.add_profile_at(&profile.to_profile(), index, files.len())
+            self.add_profile_at(&profile.to_profile(), index, langsize)
                 .map_err(|e| (index, e))?;
         }
         Ok(())

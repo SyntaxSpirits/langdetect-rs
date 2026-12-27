@@ -17,6 +17,12 @@ def pairs(langs):
     return None if langs is None else [[lang.lang, lang.prob] for lang in langs]
 
 
+def top_of(langs):
+    if langs is None:
+        return None
+    return langs[0][0] if langs else "unknown"
+
+
 def main():
     if importlib.util.find_spec("langdetect") is not None:
         sys.exit("langdetect is installed; run this check where it is not")
@@ -46,8 +52,7 @@ def main():
             }
         except LangDetectException:
             got = {"langs": None, "langprob": None}
-        top = want["langs"] and want["langs"][0][0]
-        if got != want or pairs(batch[i]) != want["langs"] or tops[i] != top:
+        if got != want or pairs(batch[i]) != want["langs"] or tops[i] != top_of(want["langs"]):
             differ += 1
             print(f"text {i}: expected {want}, got {got}, batch {pairs(batch[i])}, {tops[i]}")
     if differ:

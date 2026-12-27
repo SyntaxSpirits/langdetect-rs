@@ -61,9 +61,11 @@ def test_batch_matches_sequential(corpus, seeded):
     seeded(3)
     expected = [outcome(langdetect.detect, t) for t in corpus]
     got = langdetect_rs.detect_batch(corpus)
+    assert len(got) == len(corpus)
     for g, e in zip(got, expected):
         assert (e[0] == "error") if g is None else (e == ("ok", g))
     batch = langdetect_rs.detect_langs_batch(corpus)
+    assert len(batch) == len(corpus)
     for text, result in zip(corpus, batch):
         exp = outcome(lambda t: langs(langdetect.detect_langs(t)), text)
         assert (exp[0] == "error") if result is None else (exp == ("ok", langs(result)))
