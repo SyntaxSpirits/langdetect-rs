@@ -90,6 +90,29 @@ jobs:
       - run: pip install --root-user-action=ignore maturin pytest hypothesis langdetect==1.0.9
       - run: cd bindings/python && pip install --root-user-action=ignore . && python -m pytest
 
+  types:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bindings/python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --group dev
+      - name: Stubs match the runtime
+        run: uv run --with mypy==2.5.0 python -m mypy.stubtest langdetect_rs
+      - name: Public API fully typed
+        run: uv run --with pyright==1.1.414 pyright --verifytypes langdetect_rs --ignoreexternal
+      - name: Caller code type-checks and runs
+        run: |
+          uv run --with mypy==2.5.0 mypy --strict tests/typing_consumer.py
+          uv run --with pyright==1.1.414 pyright tests/typing_consumer.py
+          uv run python tests/typing_consumer.py
+
   lint-python:
     runs-on: ubuntu-latest
     steps:

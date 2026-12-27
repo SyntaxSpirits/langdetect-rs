@@ -119,6 +119,12 @@ import lm_eval
 `lang_detect_exception`, `language`, `utils.lang_profile` and `utils.ngram`. Modules that
 imported `langdetect` before the call keep the original.
 
+### Types
+
+The package ships `py.typed` and stubs for its whole public API, so mypy and pyright check
+code that uses `langdetect_rs`: `detect()` returns `str`, `detect_langs()` a
+`list[Language]`, and the batch functions a list with `None` for texts without features.
+
 ## Rust
 
 ```toml
