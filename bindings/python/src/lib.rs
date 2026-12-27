@@ -184,9 +184,9 @@ impl Factory {
 
     /// `load_profile` on the built-in profiles. On failure, raises
     /// `ValueError(index, message)`; the profiles before `index` stay added, as in langdetect.
-    fn load_builtin(&mut self, files: Vec<String>) -> PyResult<()> {
+    fn load_builtin(&mut self, files: Vec<String>, langsize: usize) -> PyResult<()> {
         self.inner
-            .load_builtin(&files)
+            .load_builtin_with_langsize(&files, langsize)
             .map_err(|(index, e)| PyValueError::new_err((index, e.to_string())))
     }
 

@@ -50,9 +50,18 @@ SENTENCES = [
 ]
 
 
+def profile_files():
+    """The profile files langdetect loads: it skips hidden entries and anything not a file."""
+    return [
+        name
+        for name in os.listdir(PROFILES_DIRECTORY)
+        if not name.startswith(".") and os.path.isfile(os.path.join(PROFILES_DIRECTORY, name))
+    ]
+
+
 def _profile_texts(rng):
     texts = []
-    for name in sorted(os.listdir(PROFILES_DIRECTORY)):
+    for name in sorted(profile_files()):
         with open(os.path.join(PROFILES_DIRECTORY, name), encoding="utf-8") as f:
             freq = json.load(f)["freq"]
         grams = sorted((g for g in freq if len(g) == 3 and " " not in g), key=freq.get)[-300:]

@@ -56,7 +56,10 @@ detect_batch(["Guten Morgen, wie geht es dir heute?", "Bonjour tout le monde", "
 # ['de', 'fr', None]
 ```
 
-Set `RAYON_NUM_THREADS` to limit the number of threads.
+Set `RAYON_NUM_THREADS` to limit the number of threads. If `Detector`'s patterns or defaults
+(`URL_RE`, `MAIL_RE`, `PROB_THRESHOLD`, `ALPHA_DEFAULT`, `UNKNOWN_LANG`, `__init__`) or
+`DetectorFactory.create` are changed, the module functions and the batch functions go through
+`Detector` objects one text at a time, to give `langdetect`'s results.
 
 ### Large corpora and dataframes
 
@@ -181,6 +184,10 @@ Known differences:
   system and reseeded after `fork`. Results are random either way.
 - `DetectorFactory.word_lang_prob_map` and `Detector.random` do not exist, and
   `Detector.set_verbose()` is accepted but prints nothing.
+- `Detector.ALPHA_WIDTH`, `ITERATION_LIMIT`, `CONV_THRESHOLD` and `BASE_FREQ` are fixed, and
+  detection always uses n-grams of 1 to 3 characters whatever `NGram.N_GRAM` is (`NGram` and
+  `LangProfile` themselves follow it). `PROB_THRESHOLD`, `ALPHA_DEFAULT` and `UNKNOWN_LANG`
+  can be changed as in `langdetect`.
 - Lone surrogates are handled as the private-use characters U+10F800 to U+10FFFF. This only
   matters for custom profiles that contain one of these and texts that contain the other.
 - Profile names must be strings, and `add_profile` needs a non-negative `index`.

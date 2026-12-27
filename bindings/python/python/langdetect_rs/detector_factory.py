@@ -52,7 +52,7 @@ class DetectorFactory:
         self.langlist = []
 
     def load_profile(self, profile_directory):
-        if profile_directory == PROFILES_DIRECTORY and not path.isdir(profile_directory):
+        if _is_builtin_directory(profile_directory):
             self._load_builtin()
             return
         list_files = os.listdir(profile_directory)
@@ -89,9 +89,9 @@ class DetectorFactory:
                     f.close()
 
     def _load_builtin(self):
-        files = _builtin_order()
+        files, langsize = _builtin_order()
         try:
-            self._core.load_builtin(files)
+            self._core.load_builtin(files, langsize)
         except ValueError as e:
             filename = path.join(PROFILES_DIRECTORY, files[e.args[0]])
             raise LangDetectException(
@@ -149,26 +149,97 @@ class DetectorFactory:
 
 
 def _builtin_order():
-    """The built-in profiles in the order langdetect loads them on this machine.
+    """The built-in profiles in the order langdetect loads them on this machine, and the
+    langsize it gives them.
 
-    langdetect walks its profile directory in os.listdir order, which only affects the last
-    bits of the probabilities. If langdetect is installed, its order is used, else name order.
+    langdetect walks its profile directory in os.listdir order, skipping hidden entries and
+    anything that is not a file, which only affects the last bits of the probabilities; its
+    langsize counts every entry. If langdetect is installed, its order is used, else name
+    order.
     """
     files = _core.builtin_files()
     spec = PathFinder.find_spec("langdetect")
     if spec is not None and spec.submodule_search_locations:
         directory = path.join(list(spec.submodule_search_locations)[0], "profiles")
         try:
-            listed = os.listdir(directory)
+            entries = os.listdir(directory)
         except OSError:
-            listed = []
+            entries = []
+        listed = [
+            name
+            for name in entries
+            if not name.startswith(".") and path.isfile(path.join(directory, name))
+        ]
         if sorted(listed) == files:
-            return listed
-    return files
+            return listed, len(entries)
+    return files, len(files)
 
 
 PROFILES_DIRECTORY = path.join(path.dirname(__file__), "profiles")
 _factory = None
+
+
+def _is_builtin_directory(profile_directory):
+    """Whether load_profile is given the built-in profiles: PROFILES_DIRECTORY, which does not
+    exist on disk, spelled in any way that the file system resolves to it."""
+    try:
+        directory = os.fspath(profile_directory)
+    except TypeError:
+        return False
+    if not isinstance(directory, str):
+        return False
+    if directory == PROFILES_DIRECTORY:
+        return not path.isdir(directory)
+    if path.isdir(directory):
+        return False
+    head, tail = path.split(directory)
+    while tail in ("", os.curdir) and head and head != directory:
+        directory = head
+        head, tail = path.split(directory)
+    if tail != "profiles" and (tail.lower() != "profiles" or not _case_insensitive()):
+        return False
+    try:
+        return path.samefile(head or os.curdir, path.dirname(PROFILES_DIRECTORY))
+    except (OSError, ValueError):
+        return False
+
+
+def _case_insensitive():
+    """Whether the file system of the package ignores case in names."""
+    try:
+        return path.samefile(__file__, path.join(path.dirname(__file__), "DETECTOR_FACTORY.PY"))
+    except (OSError, ValueError):
+        return False
+
+
+# Module functions skip the Detector object while these are as langdetect defines them.
+_PROB_THRESHOLD = Detector.PROB_THRESHOLD
+_ALPHA_DEFAULT = Detector.ALPHA_DEFAULT
+_UNKNOWN_LANG = Detector.UNKNOWN_LANG
+_DETECTOR_INIT = Detector.__init__
+_CREATE = DetectorFactory.create
+_CREATE_DETECTOR = DetectorFactory._create_detector
+
+
+def _defaults_unchanged():
+    if type(_factory) is not DetectorFactory:
+        return False
+    own = _factory.__dict__
+    try:
+        return (
+            Detector.URL_RE is URL_RE
+            and Detector.MAIL_RE is MAIL_RE
+            and Detector.PROB_THRESHOLD is _PROB_THRESHOLD
+            and Detector.ALPHA_DEFAULT is _ALPHA_DEFAULT
+            and Detector.UNKNOWN_LANG is _UNKNOWN_LANG
+            and Detector.__init__ is _DETECTOR_INIT
+            and DetectorFactory.create is _CREATE
+            and DetectorFactory._create_detector is _CREATE_DETECTOR
+            and "create" not in own
+            and "_create_detector" not in own
+        )
+    except AttributeError:
+        return False
 
 
 def init_factory():
@@ -181,8 +252,9 @@ def init_factory():
 
 def _fast_state():
     """The seed state for detection without a Detector object, or False when the Detector path
-    is needed (patched patterns, or a seed that raises, whose error langdetect reports later)."""
-    if Detector.URL_RE is not URL_RE or Detector.MAIL_RE is not MAIL_RE:
+    is needed (patched patterns or defaults, or a seed that raises, whose error langdetect
+    reports later)."""
+    if not _defaults_unchanged():
         return False
     try:
         return seed_state(_factory.seed)

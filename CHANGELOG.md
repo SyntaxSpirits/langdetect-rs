@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- The built-in profiles follow `langdetect`'s load order and langsize also when its profile
+  directory contains hidden entries (such as `.DS_Store`) or subdirectories, which
+  `langdetect` skips but counts.
+- `DetectorFactory.load_profile` accepts the built-in profiles' path as a `pathlib.Path`, as a
+  relative path or spelled in any other way the file system resolves to it, and still raises
+  `langdetect`'s error for a path through a missing directory.
+- `detect`, `detect_langs` and the batch functions honour a changed
+  `Detector.PROB_THRESHOLD`, `ALPHA_DEFAULT`, `UNKNOWN_LANG` or `__init__`, or a changed
+  `DetectorFactory.create`, as `Detector` objects already did.
+- Rust: `DetectorFactory::load_builtin_with_langsize`.
+- The parity script also compares the errors and results of the module functions and the batch
+  functions on all 127,500 texts, compares probabilities bit for bit (`-0.0` is not `0.0`), and
+  refuses to run after `install()`. The release check expects `"unknown"` from `detect_batch`
+  when no language passes the threshold.
+
 ## 0.1.1 - 2026-11-15
 
 - On free-threaded CPython, importing `langdetect_rs` now enables the GIL instead of declaring

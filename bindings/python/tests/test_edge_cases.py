@@ -389,3 +389,221 @@ def test_negative_langsize():
         return error, third, f.get_lang_list(), run_once(lambda: probs(d))
 
     same(scenario)
+
+
+MIXED = ["taxi hotel", "radio", "Guten Morgen, wie geht es dir heute?", "1234"]
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"PROB_THRESHOLD": 0.6},
+        {"PROB_THRESHOLD": 0.0},
+        {"PROB_THRESHOLD": 0.999, "UNKNOWN_LANG": "zz"},
+        {"ALPHA_DEFAULT": 3.0},
+    ],
+)
+def test_module_functions_honour_patched_defaults(seeded, monkeypatch, patch):
+    seeded(0)
+    for module in (langdetect, langdetect_rs):
+        for name, value in patch.items():
+            monkeypatch.setattr(module.detector.Detector, name, value)
+    want_langs = [run_once(lambda t=t: probs_of(langdetect.detect_langs(t))) for t in MIXED]
+    want_tops = [run_once(lambda t=t: langdetect.detect(t)) for t in MIXED]
+    assert [run_once(lambda t=t: probs_of(langdetect_rs.detect_langs(t))) for t in MIXED] == (
+        want_langs
+    )
+    assert [run_once(lambda t=t: langdetect_rs.detect(t)) for t in MIXED] == want_tops
+    batch = langdetect_rs.detect_langs_batch(MIXED)
+    assert [None if r is None else probs_of(r) for r in batch] == [
+        w if isinstance(w, list) else None for w in want_langs
+    ]
+    assert langdetect_rs.detect_batch(MIXED) == [
+        t if isinstance(t, str) else None for t in want_tops
+    ]
+
+
+def test_patched_unknown_lang_leaves_the_fast_path(monkeypatch):
+    langdetect_rs.detector_factory.init_factory()
+    assert langdetect_rs.detector_factory._fast_state() is not False
+    monkeypatch.setattr(langdetect_rs.detector.Detector, "UNKNOWN_LANG", "zz")
+    assert langdetect_rs.detector_factory._fast_state() is False
+
+
+def test_builtin_order_skips_hidden_entries(tmp_path, monkeypatch):
+    from langdetect_rs import _core, detector_factory
+
+    files = _core.builtin_files()
+    profiles = tmp_path / "profiles"
+    profiles.mkdir()
+    for name in files:
+        (profiles / name).write_text("{}")
+    (profiles / ".DS_Store").write_text("")
+    (profiles / "extra").mkdir()
+    order = [".DS_Store", *reversed(files), "extra"]
+    listdir = os.listdir
+    monkeypatch.setattr(
+        os, "listdir", lambda d: order if os.fspath(d) == str(profiles) else listdir(d)
+    )
+
+    class Finder:
+        @staticmethod
+        def find_spec(name):
+            return type("Spec", (), {"submodule_search_locations": [str(tmp_path)]})()
+
+    monkeypatch.setattr(detector_factory, "PathFinder", Finder)
+    assert detector_factory._builtin_order() == (list(reversed(files)), len(files) + 2)
+
+
+def test_load_profile_accepts_paths():
+    from pathlib import Path
+
+    builtin = langdetect_rs.DetectorFactory()
+    builtin.load_profile(langdetect_rs.PROFILES_DIRECTORY)
+    from_path = langdetect_rs.DetectorFactory()
+    from_path.load_profile(Path(langdetect_rs.PROFILES_DIRECTORY))
+    assert from_path.get_lang_list() == builtin.get_lang_list()
+
+    def scenario(m, profile):
+        f = m.DetectorFactory()
+        f.set_seed(0)
+        f.load_profile(Path(langdetect.PROFILES_DIRECTORY))
+        d = f.create()
+        d.append("Guten Morgen, wie geht es dir heute?")
+        return f.get_lang_list(), probs(d)
+
+    same(scenario)
+
+
+def test_builtin_load_keeps_langsize_with_skipped_entries(tmp_path, monkeypatch, seeded):
+    import shutil
+
+    from langdetect_rs import detector_factory
+
+    profiles = tmp_path / "profiles"
+    profiles.mkdir()
+    for name in os.listdir(langdetect.PROFILES_DIRECTORY):
+        source = os.path.join(langdetect.PROFILES_DIRECTORY, name)
+        if not name.startswith(".") and os.path.isfile(source):
+            shutil.copyfile(source, profiles / name)
+    (profiles / ".DS_Store").write_text("")
+
+    class Finder:
+        @staticmethod
+        def find_spec(name):
+            return type("Spec", (), {"submodule_search_locations": [str(tmp_path)]})()
+
+    monkeypatch.setattr(detector_factory, "PathFinder", Finder)
+    seeded(0)
+
+    def scenario(m, profile):
+        f = m.DetectorFactory()
+        f.set_seed(0)
+        f.load_profile(str(profiles) if m is langdetect else m.PROFILES_DIRECTORY)
+        added = run_once(lambda: f.add_profile(profile("xx", {"a": 1}, [1, 0, 0]), 55, 56))
+        d = f.create()
+        d.append("a hello world")
+        d.prior_map = [1 / 57] * 57
+        return f.get_lang_list(), added, run_once(lambda: probs(d))
+
+    same(scenario)
+
+
+def test_load_profile_accepts_relative_paths(monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.chdir(os.path.dirname(langdetect_rs.PROFILES_DIRECTORY))
+    builtin = langdetect_rs.DetectorFactory()
+    builtin.load_profile(langdetect_rs.PROFILES_DIRECTORY)
+    for directory in ("profiles", Path("profiles"), os.path.join("utils", "..", "profiles")):
+        f = langdetect_rs.DetectorFactory()
+        f.load_profile(directory)
+        assert f.get_lang_list() == builtin.get_lang_list()
+
+
+def test_module_functions_without_unknown_lang(seeded, monkeypatch):
+    seeded(0)
+    for module in (langdetect, langdetect_rs):
+        monkeypatch.delattr(module.detector.Detector, "UNKNOWN_LANG")
+    assert langdetect_rs.detect("hello world") == langdetect.detect("hello world")
+    assert probs_of(langdetect_rs.detect_langs("radio")) == probs_of(
+        langdetect.detect_langs("radio")
+    )
+
+
+def test_module_functions_see_a_patched_create(seeded, monkeypatch):
+    seeded(0)
+    for module in (langdetect, langdetect_rs):
+        create = module.DetectorFactory.create
+
+        def patched(self, alpha=None, create=create):
+            d = create(self, alpha)
+            d.PROB_THRESHOLD = 2.0
+            d.UNKNOWN_LANG = "zz"
+            return d
+
+        monkeypatch.setattr(module.DetectorFactory, "create", patched)
+    assert langdetect.detect("hello world") == "zz"
+    assert langdetect_rs.detect("hello world") == "zz"
+    assert langdetect_rs.detect_langs("hello world") == []
+    assert langdetect_rs.detect_batch(["hello world"]) == ["zz"]
+
+
+def test_standalone_check_expects_unknown():
+    from check_standalone import top_of
+
+    assert top_of(None) is None
+    assert top_of([]) == "unknown"
+    assert top_of([["de", 0.9], ["nl", 0.1]]) == "de"
+
+
+def test_load_profile_rejects_paths_through_missing_directories():
+    from pathlib import Path
+
+    def scenario(m, profile):
+        package = Path(m.PROFILES_DIRECTORY).parent
+        out = []
+        for middle in ("missing", "__init__.py"):
+            directory = package / middle / ".." / "profiles"
+            f = m.DetectorFactory()
+            result = run_once(lambda f=f, d=directory: f.load_profile(d))
+            out.append(result[0] if result else len(f.get_lang_list()))
+        return out
+
+    result = same(scenario)
+    if os.name != "nt":  # Windows resolves "..", so both paths are the profiles directory
+        assert result == ("ok", ["FileNotFoundError", "NotADirectoryError"])
+
+
+def test_load_profile_accepts_equivalent_spellings():
+    from pathlib import Path
+
+    def scenario(m, profile):
+        out = []
+        for directory in (
+            m.PROFILES_DIRECTORY + os.sep + os.curdir,
+            m.PROFILES_DIRECTORY + os.sep + os.curdir + os.sep,
+            Path(m.PROFILES_DIRECTORY).with_name("Profiles"),
+        ):
+            f = m.DetectorFactory()
+            result = run_once(lambda f=f, d=directory: f.load_profile(d))
+            out.append(result[0] if result else len(f.get_lang_list()))
+        return out
+
+    same(scenario)
+
+
+def test_detection_after_import_through_dotdot():
+    package = os.path.dirname(langdetect_rs.__file__)
+    code = f"""
+import sys
+sys.path.insert(0, {os.path.join(package, "utils", "..", "..")!r})
+import langdetect_rs
+assert ".." in langdetect_rs.PROFILES_DIRECTORY, langdetect_rs.PROFILES_DIRECTORY
+langdetect_rs.DetectorFactory.seed = 0
+print(langdetect_rs.detect("Guten Morgen, wie geht es dir heute?"))
+"""
+    out = subprocess.run(
+        [sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=120
+    )
+    assert out.stdout.strip() == "de", out.stderr
