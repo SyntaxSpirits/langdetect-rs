@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.3 - 2026-12-29
 
 - Type information: `py.typed` and stubs for the whole public API, so mypy and pyright check
   code that uses `langdetect_rs` (with `reportMissingTypeStubs`, a `# pyright: ignore` on the
