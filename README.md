@@ -28,6 +28,14 @@ project, not affiliated with the authors of `langdetect` or `language-detection`
 pip install langdetect-rs
 ```
 
+There are wheels for CPython 3.9 and newer (not free-threaded) on Linux (glibc and musl,
+x86-64 and aarch64), macOS (x86-64 and arm64) and Windows (x86-64), with the language
+profiles inside. PyPI has no Python 3 wheel of `langdetect` 1.0.9, only an sdist and a
+Python 2 wheel, so installing it from PyPI fails where building from source is turned off
+(`pip install --only-binary=:all:`, `uv pip install --no-build`). `langdetect-rs` installs
+there; a package that requires `langdetect`, such as `unstructured`, still needs `langdetect`
+built from source in a fresh environment.
+
 Change the import and keep the rest of your code:
 
 ```python
@@ -92,7 +100,7 @@ errors are raised for the whole chunk. The batch functions take only `str`, so m
 
 ### unstructured
 
-Since 0.27.28, `unstructured` uses `langdetect-rs` when it is installed and
+Since 0.27.28, `unstructured`'s partitioners use `langdetect-rs` when it is installed and
 `UNSTRUCTURED_USE_LANGDETECT_RS=true` is set before `unstructured` is imported:
 
 ```bash
@@ -101,7 +109,15 @@ export UNSTRUCTURED_USE_LANGDETECT_RS=true
 ```
 
 Detected languages stay the same. If the variable is set but `langdetect-rs` is missing,
-`unstructured` logs a warning and uses `langdetect`.
+`unstructured` logs a warning and uses `langdetect`. To see which detector the partitioners
+use, run this in the application's environment:
+
+```bash
+python -c "from unstructured.partition.common import lang; print(lang.detect_langs.__module__)"
+# langdetect_rs.detector_factory
+```
+
+`langdetect.detector_factory` there means `unstructured` uses `langdetect`.
 
 ### Code you do not control
 
